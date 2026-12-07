@@ -12,8 +12,8 @@ TOKEN = os.getenv("BOT_TOKEN")
 GROUP_ID = os.getenv("GROUP_ID")
 
 if not TOKEN or not GROUP_ID:
-    print("Ошибка: проверь наличие BOT_TOKEN и GROUP_ID в .env")
-    raise SystemExit
+    print("Ошибка: отсутствует BOT_TOKEN или GROUP_ID")
+    raise SystemExit(1)
 
 keywords = [
     x.strip().lower()
@@ -28,16 +28,10 @@ channels = [
 ]
 
 sent_file = BASE / "sent_posts.json"
-
-if sent_file.exists():
-    sent = json.loads(sent_file.read_text(encoding="utf-8"))
-else:
-    sent = []
+sent = json.loads(sent_file.read_text(encoding="utf-8")) if sent_file.exists() else []
 
 session = requests.Session()
-session.headers.update({
-    "User-Agent": "Mozilla/5.0"
-})
+session.headers.update({"User-Agent": "Mozilla/5.0"})
 
 new_count = 0
 
@@ -45,7 +39,7 @@ for channel in channels:
     print(f"\nПроверяем @{channel}...")
 
     try:
-        url = f"https://t.me/s/{channel}"
+        url = "https:" + "/" + "/t.me/s/" + channel
         response = session.get(url, timeout=20)
 
         if response.status_code != 200:
@@ -53,11 +47,9 @@ for channel in channels:
             continue
 
         soup = BeautifulSoup(response.text, "html.parser")
-        messages = soup.select(".tgme_widget_message")
 
-        for message in messages:
+        for message in soup.select(".tgme_widget_message"):
             text_block = message.select_one(".tgme_widget_message_text")
-
             if not text_block:
                 continue
 
@@ -68,14 +60,10 @@ for channel in channels:
                 continue
 
             post_id = message.get("data-post", "")
-
-            if not post_id:
+            if not post_id or post_id in sent:
                 continue
 
-            if post_id in sent:
-                continue
-
-            post_link = f"https://t.me/{post_id}"
+            post_link = "https:" + "/" + "/t.me/" + post_id
 
             notification = (
                 "🔎 НОВОЕ SMM-ОБЪЯВЛЕНИЕ\n\n"
@@ -85,14 +73,11 @@ for channel in channels:
                 f"🔗 Открыть объявление:\n{post_link}"
             )
 
-            api_url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+            api_url = "https:" + "/" + "/api.telegram.org/bot" + TOKEN + "/sendMessage"
 
             result = requests.post(
                 api_url,
-                data={
-                    "chat_id": GROUP_ID,
-                    "text": notification
-                },
+                data={"chat_id": GROUP_ID, "text": notification},
                 timeout=20
             )
 
