@@ -1,11 +1,14 @@
+
 import os
 import json
 import requests
 from pathlib import Path
 from dotenv import load_dotenv
 from bs4 import BeautifulSoup
+from whatsapp import find_phones, make_message, make_whatsapp_link
 
 BASE = Path(__file__).parent
+
 load_dotenv(BASE / ".env")
 
 TOKEN = os.getenv("BOT_TOKEN")
@@ -50,6 +53,7 @@ for channel in channels:
 
         for message in soup.select(".tgme_widget_message"):
             text_block = message.select_one(".tgme_widget_message_text")
+
             if not text_block:
                 continue
 
@@ -60,6 +64,7 @@ for channel in channels:
                 continue
 
             post_id = message.get("data-post", "")
+
             if not post_id or post_id in sent:
                 continue
 
@@ -69,15 +74,37 @@ for channel in channels:
                 "🔎 НОВОЕ SMM-ОБЪЯВЛЕНИЕ\n\n"
                 f"📂 Источник: @{channel}\n"
                 f"🔑 Совпадения: {', '.join(found[:5])}\n\n"
-                f"📝 {post_text[:2800]}\n\n"
+                f"📝 {post_text[:2200]}\n\n"
                 f"🔗 Открыть объявление:\n{post_link}"
             )
+
+            phones = find_phones(post_text)
+
+            if phones:
+                phone = phones[0]
+                personal_message = make_message(post_text)
+                whatsapp_link = make_whatsapp_link(phone, personal_message)
+
+                notification += (
+                    "\n\n📱 НАЙДЕН КОНТАКТ WHATSAPP\n"
+                    f"Номер: +{phone}\n\n"
+                    "✉️ ПОДГОТОВЛЕННОЕ СООБЩЕНИЕ:\n"
+                    f"{personal_message}\n\n"
+                    "💬 ОТКРЫТЬ WHATSAPP:\n"
+                    f"{whatsapp_link}"
+                )
+            else:
+                notification += "\n\n📱 Номер WhatsApp в объявлении не найден."
 
             api_url = "https:" + "/" + "/api.telegram.org/bot" + TOKEN + "/sendMessage"
 
             result = requests.post(
                 api_url,
-                data={"chat_id": GROUP_ID, "text": notification},
+                data={
+                    "chat_id": GROUP_ID,
+                    "text": notification,
+                    "disable_web_page_preview": True
+                },
                 timeout=20
             )
 
@@ -86,10 +113,12 @@ for channel in channels:
             if data.get("ok"):
                 sent.append(post_id)
                 new_count += 1
+
                 sent_file.write_text(
                     json.dumps(sent, ensure_ascii=False, indent=2),
                     encoding="utf-8"
                 )
+
                 print(f"Отправлено: {post_link}")
             else:
                 print("Telegram не принял сообщение:", data.get("description"))
